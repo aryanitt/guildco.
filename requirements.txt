@@ -1,0 +1,2 @@
+# Pure Python 3 (>=3.10) standard library implementation — no third-party packages required.
+# Standard library modules used: http.server, sqlite3, hashlib, urllib, unittest, json, argparse, hmac.

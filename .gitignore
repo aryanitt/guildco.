@@ -1,0 +1,25 @@
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Local runtime server state and databases
+*.db
+*.db-journal
+*.db-wal
+data/
+server_data/
+
+# Local client simulation directories and credentials
+workdir/
+*_workdir/
+*.env
+.env.*
+client_config.local.json
+
+# OS and editor noise
+.DS_Store
+*.swp

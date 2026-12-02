@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OTA Admin Panel</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-size='12' font-weight='700' fill='white'%3EOTA%3C/text%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">OTA</div>
+        <div>
+          <h1>OTA Admin Panel</h1>
+          <p class="subtitle">
+            <span id="server-addr">http://127.0.0.1:8000</span>
+            <span class="dot">•</span>
+            <span id="health-pill" class="pill pill-neutral">Checking...</span>
+            <span class="dot">•</span>
+            <span id="connected-count-pill" class="pill pill-info">0 devices</span>
+            <span class="dot">•</span>
+            <span id="last-updated">Not loaded</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="auth-box" id="auth-box">
+          <span id="admin-status-pill" class="pill pill-warn">Read-only</span>
+          <input
+            type="password"
+            id="admin-token-input"
+            placeholder="Admin Bearer token"
+            aria-label="Admin Bearer token"
+          />
+          <button type="button" class="btn btn-secondary btn-sm" id="connect-admin-btn">Unlock</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="fill-admin-token-btn" title="Use seeded local test token">
+            Use Test Token
+          </button>
+        </div>
+        <label class="toggle-inline" title="Auto-refresh dashboard every 5 seconds">
+          <input type="checkbox" id="auto-refresh-toggle" checked />
+          <span>Auto 5s</span>
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" id="refresh-btn">Refresh</button>
+      </div>
+    </div>
+
+    <nav class="subnav" aria-label="Admin panel sections">
+      <a href="#section-overview">Overview</a>
+      <a href="#section-devices">Connected Devices</a>
+      <a href="#section-update">Update Device Version</a>
+      <a href="#section-simulator">Failure Simulator</a>
+      <a href="#section-releases">Releases</a>
+      <a href="#section-events">Activity Log</a>
+      <a href="#section-tests">Test Results</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="banner" class="banner hidden" role="status">
+      <span id="banner-text"></span>
+      <button type="button" class="btn btn-secondary btn-sm hidden" id="banner-unlock-btn">
+        Unlock with Test Token &amp; Continue
+      </button>
+    </div>
+
+    <!-- Overview KPIs -->
+    <section id="section-overview" class="kpi-grid">
+      <article class="kpi-card">
+        <div class="kpi-label">Server Status</div>
+        <div class="kpi-value" id="kpi-health">—</div>
+        <div class="kpi-meta mono" id="kpi-db-path">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Connected Devices</div>
+        <div class="kpi-value" id="kpi-devices">—</div>
+        <div class="kpi-meta" id="kpi-devices-meta">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Published Releases</div>
+        <div class="kpi-value" id="kpi-releases">—</div>
+        <div class="kpi-meta" id="kpi-releases-meta">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Recorded Events</div>
+        <div class="kpi-value" id="kpi-events">—</div>
+        <div class="kpi-meta">SQLite persisted audit trail</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Automated Tests</div>
+        <div class="kpi-value" id="kpi-tests">—</div>
+        <div class="kpi-meta" id="kpi-tests-meta">—</div>
+      </article>
+    </section>
+
+    <!-- Connected Devices & Versions -->
+    <section id="section-devices" class="card">
+      <div class="card-header">
+        <div>
+          <h2>Connected Devices &amp; Current Versions</h2>
+          <p class="muted">Devices registered to this OTA server, their current version, local client <code>workdir</code> state, and update status.</p>
+        </div>
+        <div class="header-actions">
+          <div class="filter-group" id="tenant-filters"></div>
+          <button type="button" class="btn btn-secondary btn-sm" id="toggle-register-btn">+ Add Device</button>
+        </div>
+      </div>
+
+      <form id="register-device-form" class="inline-drawer hidden">
+        <div class="form-grid-5">
+          <label>
+            <span>Device ID</span>
+            <input type="text" name="device_id" placeholder="dev-alpha-3" required />
+          </label>
+          <label>
+            <span>Tenant</span>
+            <input type="text" name="tenant" value="tenant-a" required />
+          </label>
+          <label>
+            <span>Model</span>
+            <input type="text" name="model" value="sensor-v1" required />
+          </label>
+          <label>
+            <span>Initial Version</span>
+            <input type="text" name="current_version" value="1.0.0" required />
+          </label>
+          <label>
+            <span>Device Credential</span>
+            <input type="text" name="credential" placeholder="dev-alpha-3-token" required />
+          </label>
+        </div>
+        <div class="drawer-actions">
+          <button type="submit" class="btn btn-primary btn-sm">Register Device</button>
+          <span class="form-feedback" id="register-feedback"></span>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table class="devices-table">
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>Tenant / Model</th>
+              <th>Current Version</th>
+              <th>Local Client Workdir</th>
+              <th>Eligible Update</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="devices-tbody">
+            <tr><td colspan="6" class="empty">Loading devices...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Direct Update Device to New Version -->
+    <section id="section-update" class="two-col">
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>Update Device to New Version</h2>
+            <p class="muted">Enter a new version to publish (<code>POST /releases</code>) and immediately apply it to the selected device, or pull an already-available release.</p>
+          </div>
+        </div>
+
+        <form id="quick-update-form" class="stack">
+          <div class="form-grid-2">
+            <label>
+              <span>Target Device</span>
+              <select id="upd-device-select" name="device_id" required></select>
+            </label>
+            <label>
+              <span>Device Credential</span>
+              <div class="input-with-btn">
+                <input type="text" id="upd-credential" name="credential" placeholder="Device Bearer token" required />
+                <button type="button" class="btn btn-ghost btn-sm" id="upd-fill-token-btn">Seeded</button>
+              </div>
+            </label>
+          </div>
+
+          <div class="payload-tabs">
+            <label class="radio-pill">
+              <input type="radio" name="update_mode" value="new_version" checked />
+              <span>Publish &amp; Update New Version</span>
+            </label>
+            <label class="radio-pill">
+              <input type="radio" name="update_mode" value="existing_release" />
+              <span>Pull Available Release</span>
+            </label>
+          </div>
+
+          <div id="upd-new-fields" class="stack">
+            <div class="form-grid-3">
+              <label>
+                <span>Tenant (from device)</span>
+                <input type="text" id="upd-tenant" name="tenant" readonly />
+              </label>
+              <label>
+                <span>Model (from device)</span>
+                <input type="text" id="upd-model" name="model" readonly />
+              </label>
+              <label>
+                <span>New Version (X.Y.Z)</span>
+                <input type="text" id="upd-version" name="version" placeholder="1.2.0" required />
+              </label>
+            </div>
+
+            <div class="form-grid-2">
+              <label>
+                <span>Rollout % (<strong id="upd-rollout-label">100%</strong>)</span>
+                <div class="range-row">
+                  <input type="range" id="upd-rollout-range" min="0" max="100" value="100" />
+                  <input type="number" id="upd-rollout-number" name="rollout_percentage" min="0" max="100" value="100" required />
+                </div>
+              </label>
+              <label>
+                <span>Payload Source</span>
+                <select id="upd-payload-mode" name="payload_mode">
+                  <option value="text" selected>Text Firmware Payload</option>
+                  <option value="file">Upload Binary File</option>
+                </select>
+              </label>
+            </div>
+
+            <label id="upd-text-wrap">
+              <span>Release Content</span>
+              <textarea id="upd-artifact-text" name="artifact_text" rows="2" placeholder="Enter firmware payload or release notes">FIRMWARE_IMAGE v1.2.0</textarea>
+            </label>
+
+            <label id="upd-file-wrap" class="hidden">
+              <span>Select Artifact Binary</span>
+              <input type="file" id="upd-file-input" />
+            </label>
+          </div>
+
+          <div id="upd-existing-note" class="result-panel hidden">
+            Checks <code>GET /device/next</code> for the selected device, downloads any higher eligible release, verifies SHA-256, activates <code>active.dat</code>, and reports <code>installed</code>.
+          </div>
+
+          <div class="drawer-actions">
+            <button type="submit" class="btn btn-primary" id="upd-submit-btn">Publish &amp; Update Device</button>
+            <span class="form-feedback" id="upd-feedback"></span>
+          </div>
+        </form>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>Latest Update Result</h2>
+            <p class="muted">Live result from the latest device update or failure simulation run.</p>
+          </div>
+          <span id="sim-outcome-pill" class="pill pill-neutral">No run yet</span>
+        </div>
+        <div id="sim-result-body" class="result-panel">
+          <p class="muted">Use <strong>Update to v...</strong> on any device row or submit <strong>Update Device to New Version</strong> to view the result here.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Failure Simulation & Releases -->
+    <section id="section-simulator" class="two-col releases-layout">
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>Published Releases</h2>
+            <p class="muted">Immutable release artifacts stored on disk with SHA-256 verification and rollout %.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="releases-table">
+            <thead>
+              <tr>
+                <th>Target</th>
+                <th>Version</th>
+                <th>Rollout</th>
+                <th>Artifact SHA-256 &amp; Size</th>
+                <th>Fleet Impact</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="releases-tbody">
+              <tr><td colspan="6" class="empty">Loading releases...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="artifact-preview-box" class="artifact-preview hidden">
+          <div class="preview-header">
+            <strong id="artifact-preview-title">Artifact Preview</strong>
+            <div class="header-actions">
+              <a id="artifact-download-link" class="btn btn-secondary btn-sm hidden" download>Download .bin</a>
+              <button type="button" class="btn btn-ghost btn-sm" id="close-preview-btn">Close</button>
+            </div>
+          </div>
+          <pre id="artifact-preview-content"></pre>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>Client Failure Simulator</h2>
+            <p class="muted">Test rollback &amp; integrity guards using <code>client.updater.run_update</code> failure hooks.</p>
+          </div>
+        </div>
+
+        <form id="simulate-form" class="stack">
+          <div class="form-grid-2">
+            <label>
+              <span>Target Device</span>
+              <select id="sim-device-select" name="device_id" required></select>
+            </label>
+            <label>
+              <span>Device Credential</span>
+              <div class="input-with-btn">
+                <input type="text" id="sim-credential" name="credential" placeholder="Device Bearer token" required />
+                <button type="button" class="btn btn-ghost btn-sm" id="fill-device-token-btn">Seeded</button>
+              </div>
+            </label>
+          </div>
+
+          <fieldset class="sim-flags">
+            <legend>Failure Simulation Hooks</legend>
+            <label class="check-item"><input type="checkbox" name="simulate_corrupt" /><span>Corrupt staged bytes (<code>--simulate-corrupt</code>)</span></label>
+            <label class="check-item"><input type="checkbox" name="simulate_truncate" /><span>Truncate staged bytes (<code>--simulate-truncate</code>)</span></label>
+            <label class="check-item"><input type="checkbox" name="simulate_health_fail" /><span>Fail pre-activation health check (<code>--simulate-health-fail</code>)</span></label>
+            <label class="check-item"><input type="checkbox" name="simulate_interrupt_before_activate" /><span>Interrupt before <code>os.replace()</code></span></label>
+            <label class="check-item"><input type="checkbox" name="simulate_report_fail" /><span>Fail <code>POST /device/status</code> (<code>--simulate-report-fail</code>)</span></label>
+          </fieldset>
+
+          <div class="drawer-actions">
+            <button type="submit" class="btn btn-secondary" id="run-sim-btn">Run Simulation</button>
+            <span class="form-feedback" id="sim-feedback"></span>
+          </div>
+        </form>
+      </article>
+    </section>
+
+    <!-- Releases anchor alias -->
+    <div id="section-releases"></div>
+
+    <!-- Activity Log -->
+    <section id="section-events" class="card">
+      <div class="card-header">
+        <div>
+          <h2>OTA Activity &amp; Audit Log</h2>
+          <p class="muted">Sanitized server request events (credentials are never logged or exposed).</p>
+        </div>
+        <div class="filter-group" id="event-filters">
+          <button type="button" class="chip active" data-filter="all">All</button>
+          <button type="button" class="chip" data-filter="updates">Device Checks &amp; Status</button>
+          <button type="button" class="chip" data-filter="releases">Releases &amp; Artifacts</button>
+          <button type="button" class="chip" data-filter="errors">Errors (4xx/5xx)</button>
+        </div>
+      </div>
+
+      <div class="table-wrap table-scroll">
+        <table class="events-table">
+          <thead>
+            <tr>
+              <th>Time (UTC)</th>
+              <th>Method / Path</th>
+              <th>HTTP</th>
+              <th>Result</th>
+              <th>Device</th>
+              <th>Release</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody id="events-tbody">
+            <tr><td colspan="7" class="empty">Loading events...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Automated Test Results -->
+    <section id="section-tests" class="card">
+      <div class="card-header">
+        <div>
+          <h2>Automated Verification Results</h2>
+          <p class="muted" id="tests-subtitle">Unit and end-to-end HTTP integration test results.</p>
+        </div>
+        <div class="header-actions">
+          <span id="tests-source-pill" class="pill pill-neutral">—</span>
+          <button type="button" class="btn btn-primary btn-sm" id="run-tests-btn">Run Live Test Suite</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="tests-table">
+          <thead>
+            <tr>
+              <th>Test Case</th>
+              <th>Suite / Scenario</th>
+              <th>Expected</th>
+              <th>Observed</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tests-tbody">
+            <tr><td colspan="5" class="empty">Loading test matrix...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <details id="raw-test-details" class="raw-output hidden">
+        <summary>Raw <code>unittest</code> Console Output</summary>
+        <pre id="raw-test-output"></pre>
+      </details>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

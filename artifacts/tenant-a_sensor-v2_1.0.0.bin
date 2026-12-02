@@ -1,0 +1,5 @@
+FIRMWARE_IMAGE
+tenant=tenant-a
+model=sensor-v2
+version=1.0.0
+payload=baseline-sensor-v2-build-200

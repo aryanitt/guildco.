@@ -1,0 +1,9 @@
+{
+  "server": "http://127.0.0.1:8000",
+  "device_id": "dev-alpha-1",
+  "credential": "dev-alpha-1-test-token",
+  "work_dir": "./workdir/dev-alpha-1",
+  "timeout": 5.0,
+  "max_retries": 2,
+  "retry_delay": 0.3
+}
